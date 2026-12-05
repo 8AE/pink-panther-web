@@ -1,28 +1,19 @@
 # The Pink Panther: Passport to Peril
 
-This private, locally served website plays *The Pink Panther: Passport to Peril* (1996, Windows) in a browser using a prebuilt ScummVM Emscripten/WebAssembly player. It uses the `pink` engine and game ID `peril`.
+Play *The Pink Panther: Passport to Peril* (1996, Windows) in a browser using a prebuilt ScummVM Emscripten/WebAssembly player. The player uses the `pink` engine and game ID `peril`.
 
-The private repository contains the player and build scripts. The copyrighted game files stay on your machine and are excluded from Git. The game is © Wanderlust Interactive and the Pink Panther character is © United Artists. Keep this repository and server private. Do not publish, deploy, or redistribute the game data.
+The player code and build scripts are public. The game is copyrighted (© Wanderlust Interactive; Pink Panther © United Artists). Game files are not included and must never be committed. Do not expose the local server publicly.
 
-## Get the game files
+## Add your game files
 
-Follow the **Download** link on the Collection Chamber page. Their custom installer is advertised at about 352 MB to download and 752 MB installed. Keep the installer and its companion files together in the same directory. [Collection Chamber download page](https://collectionchamber.blogspot.com/p/pink-panthers-passport-to-peril.html)
+Use your own copy of the game. If you already have an installation, copy `PPTP.EXE`, `PPTP.BRO`, and `PPTP.ORB` from the folder containing them into `game-data/peril/` in your clone.
 
-### Windows
+If you have the game's installer, keep `Install-PP1.D01` beside `Install-PP1.exe` and follow the steps for your platform.
 
-Run `Install-PP1.exe`. The default destination is `C:\Games\Collection Chamber\Pink Panther in Passport to Peril`. Uncheck **Launch…** if you only need the data. From the installed `peril` folder, copy `PPTP.EXE`, `PPTP.BRO`, and `PPTP.ORB` into `game-data/peril/` in your clone. The web player already includes ScummVM, so you can leave the bundled Windows `scummvm.exe` in the install directory.
+- **Windows** — Run `Install-PP1.exe` and copy the three files from the `peril` folder inside the folder you installed to.
+- **Linux and macOS** — Run `wine Install-PP1.exe` from the installer directory using a Wine build that supports 32-bit Windows programs. The game's custom Windows installer uses its own format, so `innoextract` cannot open it. Find the install location under your Wine prefix’s `drive_c/` (by default `~/.wine/drive_c/`) and copy the three files from its `peril` folder.
 
-### Linux and macOS
-
-Use Wine to run the custom 32-bit Windows installer. It uses a different format from Inno Setup, so `innoextract` cannot open it. On macOS, use a Wine build that supports running 32-bit Windows programs on your Mac. On Debian or Ubuntu, enable i386 and install Wine and its 32-bit support:
-
-```sh
-sudo dpkg --add-architecture i386
-sudo apt update
-sudo apt install wine wine32
-```
-
-From the directory containing the installer, run `wine Install-PP1.exe` and click through **Next**, **Yes**, and **Start**. The silent `/S` switch did not work. Under your `WINEPREFIX` (default `~/.wine`), open `drive_c/Games/Collection Chamber/Pink Panther in Passport to Peril/peril/`. Copy the following three files into `game-data/peril/` in your clone. Use these spellings on case-sensitive filesystems.
+Use these exact filenames in your clone, especially on case-sensitive filesystems.
 
 ```text
 game-data/peril/
@@ -46,7 +37,7 @@ At startup, `serve.py` creates relative symlinks under `site/data/games/peril/` 
 
 Open <http://localhost:8642/> and click **Play**. Use the mouse to play, **F5** or **Ctrl+F5** to open ScummVM's save/load menu, and the player's **Fullscreen** button to go fullscreen. The prebuilt `site/` works without a rebuild.
 
-The default bind is `0.0.0.0:8642`. To keep access on your own machine, run `python3 serve.py --host 127.0.0.1 --port 8642` on Linux or macOS, or `py -3 serve.py --host 127.0.0.1 --port 8642` on Windows.
+The default bind is `0.0.0.0:8642`. To restrict access to your own machine, run `python3 serve.py --host 127.0.0.1 --port 8642` on Linux or macOS, or `py -3 serve.py --host 127.0.0.1 --port 8642` on Windows.
 
 Saves in `/home/web_user/saves` persist in the browser's IndexedDB. Use the same browser profile and origin each time. Switching between `localhost` and `127.0.0.1` changes the origin. Private browsing or clearing site data can erase saves.
 
