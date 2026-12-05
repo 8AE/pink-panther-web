@@ -5,6 +5,7 @@ game-download/
 [Pp][Pp][Tt][Pp].*
 [Ii][Nn][Ss][Tt][Aa][Ll][Ll]-[Pp][Pp]1.*
 *.[Oo][Rr][Bb]
+*.[Bb][Rr][Oo]
 
 # Local verification screenshots of the copyrighted game must not be committed.
 screenshots-verify/
@@ -12,6 +13,7 @@ screenshots-verify/
 # Local upstream checkout, build output, and workspace files
 scummvm-src/
 .build/
+*.AppImage
 .aws/
 .codex/
 .agents/

@@ -1,14 +1,72 @@
 # The Pink Panther: Passport to Peril
 
-Play *The Pink Panther: Passport to Peril* (1996, Windows) in a browser using a prebuilt ScummVM Emscripten/WebAssembly player. The player uses the `pink` engine and game ID `peril`.
+This public repository contains browser, macOS and Linux players for *The Pink Panther: Passport to Peril* (1996, Windows). They use ScummVM's `pink` engine and the game ID `peril`.
 
-The player code and build scripts are public. The game is copyrighted (© Wanderlust Interactive; Pink Panther © United Artists). Game files are not included and must never be committed. Do not publish, deploy, or redistribute the game data. Do not expose the local server publicly.
+Use your own copy of the game. The game is © Wanderlust Interactive (Pink Panther © United Artists). Game files are excluded from the repository and all player bundles and must never be committed. Do not publish, deploy, or redistribute the game data. Do not expose the local server publicly.
 
-## Add your game files
+## Native apps (macOS and Linux)
 
-Use your own copy of the game. If you already have an installation, copy `PPTP.EXE`, `PPTP.BRO`, and `PPTP.ORB` from the folder containing them into `game-data/peril/` in your clone.
+Open the repository's **Actions** tab, select the latest **native** run for the `mac-app` branch that has your build under **Artifacts**, and download it. Sign in to GitHub to download Actions artifacts. Unzip the downloaded artifact first.
 
-If you have the game's installer, keep `Install-PP1.D01` beside `Install-PP1.exe` and follow the steps for your platform.
+### macOS
+
+Download `PinkPanther-PassportToPeril-macOS-universal` for Apple Silicon or Intel. If only an Apple Silicon build is available, use `PinkPanther-PassportToPeril-macOS-arm64` on Apple Silicon. Open the ZIP inside the artifact and move **Pink Panther - Passport to Peril.app** to **Applications**.
+
+The app is ad-hoc signed and non-notarized. If Gatekeeper blocks the first launch, try **right-click → Open** on versions that offer it, or attempt to open the app and then go to **System Settings → Privacy & Security → Open Anyway**. You can also clear the quarantine attribute from this copy in Terminal. [Apple's Gatekeeper instructions](https://support.apple.com/en-us/102445)
+
+```sh
+xattr -dr com.apple.quarantine "/Applications/Pink Panther - Passport to Peril.app"
+```
+
+CI targets macOS 15 (Sequoia) on both architectures. The bundled Homebrew libraries are built for the runner's OS and can set a newer effective minimum. The build log prints each binary's deployment version.
+
+### Linux
+
+Download `PinkPanther-PassportToPeril-linux-x86_64`. In the directory containing the extracted AppImage, make it executable and run it.
+
+```sh
+chmod +x PinkPanther-PassportToPeril-x86_64.AppImage
+./PinkPanther-PassportToPeril-x86_64.AppImage
+```
+
+On a desktop, install `zenity`, `kdialog` or `yad` for a file picker. With none installed, the app prompts in an attached terminal. You can also pass the EXE path as an argument. If FUSE is missing, put `--appimage-extract-and-run` immediately after the AppImage name.
+
+```sh
+./PinkPanther-PassportToPeril-x86_64.AppImage --appimage-extract-and-run "/path/to/PPTP.EXE"
+```
+
+The CI AppImage targets x86_64 Linux with glibc 2.35 or newer, the Ubuntu 22.04 baseline. An AppImage built locally uses the build machine's library baseline.
+
+### First launch, saves and reset
+
+Use your own copy of the game and choose one of these files at the prompt.
+
+- **PPTP.EXE** from an installed game. Keep `PPTP.BRO` and `PPTP.ORB` in the same folder. The launcher accepts any letter case for these three names and records the folder in `game-path.txt`.
+- **Install-PP1.exe** with **Install-PP1.D01** beside it. The app extracts the three game files into its `peril/` data subfolder. Wine is unnecessary.
+
+The launcher requires all three files and warns if their sizes differ from the reference release. Later launches open the game directly. You can pass an EXE path on the command line or set `PINKPANTHER_EXE` to supply one when setup would otherwise prompt. On macOS, pass a path with `open -a "Pink Panther - Passport to Peril" --args "/path/to/PPTP.EXE"`.
+
+| Platform | App data directory | Default ScummVM saves |
+| --- | --- | --- |
+| macOS | `~/Library/Application Support/PinkPanther/` | `~/Library/Application Support/ScummVM/Savegames/` |
+| Linux | `${XDG_DATA_HOME:-$HOME/.local/share}/pink-panther/` | `${XDG_DATA_HOME:-$HOME/.local/share}/scummvm/saves/` |
+
+Linux ScummVM uses `~/.scummvm/` instead if that legacy directory already exists. The app data directory holds the dedicated `scummvm.ini`, the remembered folder if set, and any extracted game files.
+
+Run the AppImage with `--choose`, or on macOS use `open -a "Pink Panther - Passport to Peril" --args --choose`. Setting `PINKPANTHER_RESET=1` when running the launcher from a terminal also opens the picker. To forget an installed game's location, delete `game-path.txt`. If the app also has an extracted copy, it will use that copy on the next ordinary launch. To reset all app data, delete the app data directory. Your saves are stored separately.
+
+### Build the native apps from source
+
+The scripts fetch [ScummVM](https://github.com/scummvm/scummvm) at `cf93dbbc8c6588ff19d53d9a735bf2fcd8130393` into `.build/`, configure the `pink` engine, and build the extractor from `native/pp-extract/`. Set `JOBS` to limit parallel compilation. The same scripts run locally and in Actions.
+
+- **Linux** needs Git, curl, a C and C++ toolchain, GNU Make, `pkg-config`, and the SDL2, FreeType, libpng, zlib and bzip2 development packages. Run `./linux/build-appimage.sh` to create the AppImage in `.build/appimage/`. The script downloads the pinned linuxdeploy release and runs it without FUSE.
+- **macOS** needs the Xcode Command Line Tools and Homebrew. Run `brew install sdl2 freetype pkgconf dylibbundler` and then `./mac/build-app.sh`. If Homebrew installs SDL2 through `sdl2-compat`, the app includes its SDL3 runtime. The app and ZIP are in `.build/macos/<architecture>/`. On a Mac, use `mac/merge-universal.sh <arm64.app> <x86_64.app> <universal.app>` to merge and sign two architecture builds. [Homebrew SDL2 compatibility formula](https://formulae.brew.sh/formula/sdl2-compat)
+
+## Web player
+
+The prebuilt `site/` uses ScummVM compiled to WebAssembly. If you already have the game installed, copy the three files listed below from your installation.
+
+If you have the game's two-part installer, you can extract the files with a native app and copy them from its `peril/` folder. To run the Windows installer instead, keep `Install-PP1.D01` beside `Install-PP1.exe` and follow the steps for your platform.
 
 - **Windows** — Run `Install-PP1.exe`. After installation, look for the `peril` folder inside the folder you installed to.
 - **Linux and macOS** — On Debian or Ubuntu, install Wine with 32-bit support using these commands. On macOS, use a Wine build that can run 32-bit Windows programs.
@@ -25,7 +83,7 @@ The installer has no working silent `/S` switch. Click through **Next**, **Yes**
 
 Copy only `PPTP.EXE`, `PPTP.BRO`, and `PPTP.ORB` from the installed `peril` folder into `game-data/peril/`. Leave the bundled `scummvm.exe` where it is and keep it out of `game-data/`. The web player already includes ScummVM.
 
-Use these exact filenames in your clone, especially on case-sensitive filesystems.
+Use these exact filenames, especially on case-sensitive filesystems.
 
 ```text
 game-data/peril/
@@ -36,7 +94,7 @@ game-data/peril/
 
 `PPTP.ORB` is about 590 MiB (618 MB).
 
-## Run the prebuilt player
+### Run the prebuilt player
 
 With Python 3.9 or newer, run the appropriate command from the clone:
 
@@ -53,7 +111,7 @@ The server binds to `127.0.0.1:8642` by default (<http://localhost:8642/>). To l
 
 Saves in `/home/web_user/saves` persist in the browser's IndexedDB. Use the same browser profile and origin each time. Switching between `localhost` and `127.0.0.1` changes the origin. Private browsing or clearing site data can erase saves.
 
-## Rebuild the WebAssembly player
+### Rebuild the WebAssembly player
 
 Install Python 3.9+, Bash, Git, GNU Make, `pkg-config`, `wget`, `tar`, `xz`, and `zip`. Put the three game files in `game-data/peril/` first so the build can generate the HTTP indexes. Clone and check out ScummVM yourself before running the script. Keep `scummvm-src/` local. Git ignores it.
 

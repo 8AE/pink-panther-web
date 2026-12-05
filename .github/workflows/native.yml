@@ -1,0 +1,130 @@
+name: native
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [mac-app]
+    paths:
+      - .github/workflows/native.yml
+      - launcher/**
+      - mac/**
+      - linux/**
+      - native/**
+
+permissions:
+  contents: read
+
+jobs:
+  linux-appimage:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential libsdl2-dev libfreetype-dev libpng-dev \
+            zlib1g-dev libbz2-dev pkg-config curl ccache
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: native-ccache-ubuntu-22.04-x86_64-${{ hashFiles('native/build-common.sh', 'linux/build-appimage.sh', 'native/pp-extract/**') }}
+          restore-keys: native-ccache-ubuntu-22.04-x86_64-
+      - name: Build AppImage
+        run: |
+          export CCACHE_DIR="$HOME/.cache/ccache"
+          export PATH="/usr/lib/ccache:$PATH"
+          ./linux/build-appimage.sh
+      - name: Smoke-test the AppImage
+        run: |
+          .build/appimage/PinkPanther-PassportToPeril-x86_64.AppImage --appimage-extract-and-run --help
+          .build/appimage/AppDir/usr/bin/scummvm --list-engines
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PinkPanther-PassportToPeril-linux-x86_64
+          path: .build/appimage/PinkPanther-PassportToPeril-x86_64.AppImage
+          if-no-files-found: error
+          include-hidden-files: true
+          compression-level: 0
+
+  mac-build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-15
+          - arch: x86_64
+            runner: macos-15-intel
+    runs-on: ${{ matrix.runner }}
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '15.0'
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Caches/Homebrew/downloads
+            ~/Library/Caches/ccache
+          key: native-mac-${{ matrix.runner }}-${{ matrix.arch }}-${{ hashFiles('native/build-common.sh', 'mac/build-app.sh', 'native/pp-extract/**') }}
+          restore-keys: native-mac-${{ matrix.runner }}-${{ matrix.arch }}-
+      - name: Install build dependencies
+        run: brew install sdl2 freetype pkgconf dylibbundler ccache
+      - name: Build app
+        run: |
+          test "$(uname -m)" = "${{ matrix.arch }}"
+          export CCACHE_DIR="$HOME/Library/Caches/ccache"
+          ccache_prefix="$(brew --prefix ccache)"
+          export PATH="$ccache_prefix/libexec:$PATH"
+          ./mac/build-app.sh
+      - name: Smoke-test the bundled player
+        run: |
+          app=".build/macos/${{ matrix.arch }}/Pink Panther - Passport to Peril.app"
+          "$app/Contents/MacOS/pink-panther" --help
+          "$app/Contents/MacOS/scummvm" --list-engines
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PinkPanther-PassportToPeril-macOS-${{ matrix.arch }}
+          path: .build/macos/${{ matrix.arch }}/PinkPanther-PassportToPeril-macOS-${{ matrix.arch }}.zip
+          if-no-files-found: error
+          include-hidden-files: true
+          compression-level: 0
+
+  mac-universal:
+    needs: mac-build
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: PinkPanther-PassportToPeril-macOS-arm64
+          path: .build/universal/arm64
+      - uses: actions/download-artifact@v4
+        with:
+          name: PinkPanther-PassportToPeril-macOS-x86_64
+          path: .build/universal/x86_64
+      - name: Merge, sign and archive the universal app
+        run: |
+          app='Pink Panther - Passport to Peril.app'
+          work="$PWD/.build/universal"
+          for arch in arm64 x86_64; do
+            ditto -x -k "$work/$arch/PinkPanther-PassportToPeril-macOS-$arch.zip" "$work/$arch"
+          done
+          ./mac/merge-universal.sh "$work/arm64/$app" "$work/x86_64/$app" "$work/$app"
+          archive="$work/PinkPanther-PassportToPeril-macOS-universal.zip"
+          ditto -c -k --keepParent "$work/$app" "$archive"
+          ditto -x -k "$archive" "$work/verify"
+          codesign --verify --deep --strict "$work/verify/$app"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PinkPanther-PassportToPeril-macOS-universal
+          path: .build/universal/PinkPanther-PassportToPeril-macOS-universal.zip
+          if-no-files-found: error
+          include-hidden-files: true
+          compression-level: 0

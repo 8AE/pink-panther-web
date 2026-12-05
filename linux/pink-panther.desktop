@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Pink Panther - Passport to Peril
+Exec=pink-panther %f
+Icon=scummvm
+Terminal=false
+Categories=Game;AdventureGame;

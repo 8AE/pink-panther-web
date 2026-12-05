@@ -34,7 +34,8 @@ button {
   cursor: pointer;
 }
 
-button:hover { background: #612746; }
+button:not(:disabled):hover { background: #612746; }
+button:disabled { opacity: 0.55; cursor: default; }
 
 #stage { position: relative; background: #090508; }
 
@@ -46,8 +47,7 @@ button:hover { background: #612746; }
   touch-action: none;
 }
 
-#stage:fullscreen { display: grid; place-items: center; }
-#stage:fullscreen #canvas { width: min(100vw, calc(100dvh * 4 / 3)); }
+#canvas:fullscreen { background: #090508; }
 
 #status {
   position: absolute;
