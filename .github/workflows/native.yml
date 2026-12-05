@@ -77,7 +77,7 @@ jobs:
           key: native-mac-${{ matrix.runner }}-${{ matrix.arch }}-${{ hashFiles('native/build-common.sh', 'mac/build-app.sh', 'native/pp-extract/**') }}
           restore-keys: native-mac-${{ matrix.runner }}-${{ matrix.arch }}-
       - name: Install build dependencies
-        run: brew install sdl2 freetype pkgconf dylibbundler ccache
+        run: brew install sdl3 pkgconf dylibbundler ccache
       - name: Build app
         run: |
           test "$(uname -m)" = "${{ matrix.arch }}"

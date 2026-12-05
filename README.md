@@ -60,7 +60,7 @@ Run the AppImage with `--choose`, or on macOS use `open -a "Pink Panther - Passp
 The scripts fetch [ScummVM](https://github.com/scummvm/scummvm) at `cf93dbbc8c6588ff19d53d9a735bf2fcd8130393` into `.build/`, configure the `pink` engine, and build the extractor from `native/pp-extract/`. Set `JOBS` to limit parallel compilation. The same scripts run locally and in Actions.
 
 - **Linux** needs Git, curl, a C and C++ toolchain, GNU Make, `pkg-config`, and the SDL2, FreeType, libpng, zlib and bzip2 development packages. Run `./linux/build-appimage.sh` to create the AppImage in `.build/appimage/`. The script downloads the pinned linuxdeploy release and runs it without FUSE.
-- **macOS** needs the Xcode Command Line Tools and Homebrew. Run `brew install sdl2 freetype pkgconf dylibbundler` and then `./mac/build-app.sh`. If Homebrew installs SDL2 through `sdl2-compat`, the app includes its SDL3 runtime. The app and ZIP are in `.build/macos/<architecture>/`. On a Mac, use `mac/merge-universal.sh <arm64.app> <x86_64.app> <universal.app>` to merge and sign two architecture builds. [Homebrew SDL2 compatibility formula](https://formulae.brew.sh/formula/sdl2-compat)
+- **macOS** needs the Xcode Command Line Tools and Homebrew. Run `brew install sdl3 pkgconf dylibbundler` and then `./mac/build-app.sh`. The app links directly to its bundled SDL3 library. The app and ZIP are in `.build/macos/<architecture>/`. On a Mac, use `mac/merge-universal.sh <arm64.app> <x86_64.app> <universal.app>` to merge and sign two architecture builds.
 
 ## Web player
 

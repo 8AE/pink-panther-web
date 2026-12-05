@@ -7,8 +7,8 @@ source "$repo_root/native/build-common.sh"
 # shellcheck source=mac/bundle-common.sh
 source "$repo_root/mac/bundle-common.sh"
 
-[[ $# = 3 || $# = 4 ]] ||
-    build_error "Usage: $0 <ScummVM.app> <pp-extract> <output-directory> [libSDL3.dylib]"
+[[ $# = 3 ]] ||
+    build_error "Usage: $0 <ScummVM.app> <pp-extract> <output-directory>"
 [[ "$(uname -s)" = Darwin ]] || build_error 'App packaging requires macOS.'
 source_app=$1
 extractor=$2
@@ -44,22 +44,17 @@ if [[ -f "$extractor_license" ]]; then
     install -m 644 "$extractor_license" "$contents/Resources/licenses/LICENSE.cicdec"
 fi
 mkdir -p "$contents/Frameworks"
-bundle_targets=(-x "$contents/MacOS/scummvm" -x "$contents/MacOS/pp-extract")
-if [[ -n "${4:-}" ]]; then
-    # SDL2-compat loads SDL3 by name at runtime from its own directory.
-    # It does not appear in SDL2-compat's Mach-O dependency list.
-    bundled_sdl3=$contents/Frameworks/libSDL3.dylib
-    install -m 755 "$4" "$bundled_sdl3"
-    install_name_tool -id '@executable_path/../Frameworks/libSDL3.dylib' "$bundled_sdl3"
-    bundle_targets+=(-x "$bundled_sdl3")
-fi
+sdl_prefix=$(brew --prefix sdl3)
 dylibbundler -b -ns -d "$contents/Frameworks/" -p '@executable_path/../Frameworks/' \
-    "${bundle_targets[@]}"
+    -s "$sdl_prefix/lib/" -x "$contents/MacOS/scummvm" -x "$contents/MacOS/pp-extract"
 while IFS= read -r -d '' binary; do
     remove_brew_rpaths "$binary"
 done < <(mach_o_files "$staged_app")
 
 check_no_game_data "$staged_app"
 inspect_bundle "$staged_app" "$(uname -m)"
+links=$(otool -L "$contents/MacOS/scummvm")
+grep -Eq '^[[:space:]]+@executable_path/\.\./Frameworks/libSDL3(\.[0-9]+)*\.dylib[[:space:]]+\(' <<<"$links" ||
+    build_error 'ScummVM must link directly to a bundled SDL3 dylib.'
 sign_bundle "$staged_app"
 mv -- "$staged_app" "$app"
