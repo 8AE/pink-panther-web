@@ -362,9 +362,21 @@ static const char *stage_file(int directory, const struct archive *archive,
         return "cannot open partial output stream";
     }
     const char *error = extract_bzip2(archive, target, file);
+    if (!error) {
+        if (fflush(file) != 0)
+            error = "cannot flush partial output file";
+        else if (fsync(fd) != 0)
+            error = "cannot sync partial output file";
+    }
     if (fclose(file) != 0 && !error)
         error = "cannot close partial output file";
     return error;
+}
+
+static bool sync_directory(int directory)
+{
+    /* Some filesystems do not support fsync on directories. */
+    return fsync(directory) == 0 || errno == EINVAL || errno == ENOTSUP;
 }
 
 static int fail(const char *context, const char *message)
@@ -403,6 +415,10 @@ static int extract_files(struct archive *archive, const char *installer, const c
             goto done;
         }
     }
+    if (!sync_directory(directory)) {
+        result = fail("cannot sync staged output directory", strerror(errno));
+        goto done;
+    }
     for (size_t i = 0; i < count; ++i) {
         if (renameat(directory, targets[i].part, directory, targets[i].name) != 0) {
             result = fail(targets[i].name, strerror(errno));
@@ -410,6 +426,8 @@ static int extract_files(struct archive *archive, const char *installer, const c
         }
         targets[i].staged = false;
     }
+    if (!sync_directory(directory))
+        result = fail("cannot sync output directory", strerror(errno));
 
 done:
     for (size_t i = 0; i < count; ++i) {
