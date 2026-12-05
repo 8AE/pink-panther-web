@@ -1,0 +1,208 @@
+diff --git a/backends/fs/emscripten/http-fs.cpp b/backends/fs/emscripten/http-fs.cpp
+index 7eecaf22..5305e8eb 100644
+--- a/backends/fs/emscripten/http-fs.cpp
++++ b/backends/fs/emscripten/http-fs.cpp
+@@ -31,6 +31,7 @@
+ #include "backends/fs/posix/posix-iostream.h"
+ #include "common/debug.h"
+ #include "common/formats/json.h"
++#include "common/stream.h"
+ #include <emscripten.h>
+ 
+ HTTPFilesystemNode::HTTPFilesystemNode(const Common::String &path, const Common::String &displayName, const Common::String &baseUrl, bool isValid, bool isDirectory, int size) : _path(path), _displayName(displayName), _url(baseUrl), _isValid(isValid), _isDirectory(isDirectory), _size(size) {
+@@ -135,6 +136,114 @@ EM_ASYNC_JS(bool, _httpFsFetchFile, (const char *url, byte *dataPtr, int dataSiz
+ 	return false;
+ });
+ 
++EM_ASYNC_JS(bool, _httpFsFetchRange, (const char *urlPtr, byte *dataPtr, int start, int count, int fileSize), {
++	const url = UTF8ToString(urlPtr);
++	const end = start + count - 1;
++	try {
++		const response = await fetch(url, {headers: {Range: `bytes=${start}-${end}`}});
++		if (response.status !== 206 || response.headers.get('Content-Range') !== `bytes ${start}-${end}/${fileSize}`) {
++			await response.body?.cancel();
++			console.error('HTTP filesystem expected a matching 206 response for', url, start, end);
++			return false;
++		}
++		const data = new Uint8Array(await response.arrayBuffer());
++		if (data.length === count) {
++			HEAPU8.set(data, dataPtr);
++			return true;
++		}
++		console.error('HTTP filesystem received a truncated range for', url, start, end);
++	} catch (error) {
++		console.error(error);
++	}
++	return false;
++});
++
++namespace {
++
++const int kWholeFileLimit = 16 * 1024 * 1024;
++const int kBlockSize = 1024 * 1024;
++const int kBlockCount = 4;
++
++class HTTPRangeReadStream final : public Common::SeekableReadStream {
++public:
++	HTTPRangeReadStream(const Common::String &url, int size)
++		: _url(url), _size(size), _blocks(new Block[kBlockCount]) {}
++	~HTTPRangeReadStream() override { delete[] _blocks; }
++
++	int64 pos() const override { return _pos; }
++	int64 size() const override { return _size; }
++	bool eos() const override { return _eos; }
++	bool err() const override { return _err; }
++	void clearErr() override { _eos = _err = false; }
++
++	bool seek(int64 offset, int whence) override {
++		int64 base;
++		switch (whence) {
++		case SEEK_SET: base = 0; break;
++		case SEEK_CUR: base = _pos; break;
++		case SEEK_END: base = _size; break;
++		default: return false;
++		}
++		if (offset < -base || offset > _size - base)
++			return false;
++		_pos = base + offset;
++		_eos = false;
++		return true;
++	}
++
++	uint32 read(void *dataPtr, uint32 dataSize) override {
++		byte *output = static_cast<byte *>(dataPtr);
++		const uint32 available = MIN<uint32>(dataSize, _size - _pos);
++		uint32 copied = 0;
++		while (copied < available) {
++			const int start = _pos / kBlockSize * kBlockSize;
++			const int blockLength = MIN(kBlockSize, _size - start);
++			const Block *block = getBlock(start, blockLength);
++			if (!block) {
++				_err = true;
++				return copied;
++			}
++			const int offset = _pos - start;
++			const uint32 length = MIN<uint32>(available - copied, blockLength - offset);
++			memcpy(output + copied, block->data + offset, length);
++			_pos += length;
++			copied += length;
++		}
++		if (copied < dataSize)
++			_eos = true;
++		return copied;
++	}
++
++private:
++	struct Block {
++		int start = -1;
++		byte data[kBlockSize];
++	};
++
++	const Block *getBlock(int start, int length) {
++		for (int i = 0; i < kBlockCount; ++i) {
++			if (_blocks[i].start == start)
++				return &_blocks[i];
++		}
++		Block &block = _blocks[_nextBlock];
++		if (!_httpFsFetchRange(_url.c_str(), block.data, start, length, _size))
++			return nullptr;
++		block.start = start;
++		_nextBlock = (_nextBlock + 1) % kBlockCount;
++		return &block;
++	}
++
++	const Common::String _url;
++	const int _size;
++	Block *const _blocks;
++	int _pos = 0;
++	int _nextBlock = 0;
++	bool _eos = false;
++	bool _err = false;
++};
++
++} // namespace
++
+ bool HTTPFilesystemNode::getChildren(AbstractFSList &myList, ListMode mode, bool hidden) const {
+ 	if (!_isValid) {
+ 		return false;
+@@ -214,11 +323,11 @@ AbstractFSNode *HTTPFilesystemNode::getParent() const {
+ 
+ Common::SeekableReadStream *HTTPFilesystemNode::createReadStream() {
+ 	debug(5, "*HTTPFilesystemNode::createReadStream() %s (size %d) ", _path.c_str(), _size);
++	if (_size > kWholeFileLimit)
++		return new HTTPRangeReadStream(_url, _size);
++
+ 	Common::String fsCachePath = Common::normalizePath("/.cache/" + _path, '/');
+ 	POSIXFilesystemNode *cacheFile = new POSIXFilesystemNode(fsCachePath);
+-	// todo: this should not be cached on the filesystem, but in memory
+-	// and support range requests
+-	// port https://github.com/emscripten-core/emscripten/blob/main/src/lib/libwasmfs_fetch.js over
+ 	if (!cacheFile->exists() && _size > 0) {
+ 		byte *buffer = new byte[_size];
+ 		bool success = _httpFsFetchFile(_url.c_str(), buffer, _size);
+diff --git a/backends/platform/sdl/emscripten/emscripten.cpp b/backends/platform/sdl/emscripten/emscripten.cpp
+index b6794c84..06ac05c1 100644
+--- a/backends/platform/sdl/emscripten/emscripten.cpp
++++ b/backends/platform/sdl/emscripten/emscripten.cpp
+@@ -121,6 +121,9 @@ void OSystem_Emscripten::initBackend() {
+ }
+ 
+ void OSystem_Emscripten::init() {
++	// SDL 3.2.4 fails to unregister keyboard callbacks for its implicit window
++	// target when recreating the SDL window. An explicit selector avoids duplicates.
++	SDL_SetHint(SDL_HINT_EMSCRIPTEN_KEYBOARD_ELEMENT, "#canvas");
+ 
+ 	// SDL Timers don't work in Emscripten unless threads are enabled or Asyncify is disabled.
+ 	// We can do neither, so we use the EmscriptenTimerManager instead.
+diff --git a/dists/emscripten/build.sh b/dists/emscripten/build.sh
+index 1e9351c6..a7904e24 100755
+--- a/dists/emscripten/build.sh
++++ b/dists/emscripten/build.sh
+@@ -369,7 +369,7 @@ fi
+ if [[ "make" =~ $(echo ^\(${TASKS}\)$) || "build" =~ $(echo ^\(${TASKS}\)$) ]]; then
+   cd "${ROOT_FOLDER}"
+   echo "Running make"
+-  num_cpus=$(nproc || grep -c ^processor /proc/cpuinfo || echo 1)
++  num_cpus=${JOBS:-$(nproc || grep -c ^processor /proc/cpuinfo || echo 1)}
+   emmake make -j ${num_cpus}
+ fi
+ 
+diff --git a/dists/emscripten/custom_shell-post.js b/dists/emscripten/custom_shell-post.js
+index 8ca26759..d8561f3f 100644
+--- a/dists/emscripten/custom_shell-post.js
++++ b/dists/emscripten/custom_shell-post.js
+@@ -5,6 +5,6 @@
+ JSEvents.removeAllHandlersOnTarget = function(){};
+ 
+ // Make sure to release any resources (e.g. RetroWave or Midi Devices) when leaving the page
+-window.addEventListener("beforeunload", function (e) {
+-	Module["_raise"](2); // SIGINT
++window.addEventListener("beforeunload", function () {
++	Module["_raise"]?.(2); // SIGINT, if the runtime has finished loading
+ });
+diff --git a/dists/emscripten/custom_shell-pre.js b/dists/emscripten/custom_shell-pre.js
+index c567e001..fa31d64f 100644
+--- a/dists/emscripten/custom_shell-pre.js
++++ b/dists/emscripten/custom_shell-pre.js
+@@ -9,11 +9,9 @@ if (window.location.hash.length > 0) {
+     })
+ }
+ 
+-// MIDI support
++// MIDI support is optional for embedders. The Pink Panther build does not use it.
+ var midiOutputMap;
+-if (!("requestMIDIAccess" in navigator)) {
+-	console.error("No MIDI support in your browser.");
+-} else {
++if (Module["enableMidi"] && "requestMIDIAccess" in navigator) {
+ 	navigator
+ 		.requestMIDIAccess({ sysex: true, software: true })
+ 		.then((midiAccess) => {
+@@ -21,5 +19,6 @@ if (!("requestMIDIAccess" in navigator)) {
+ 			midiAccess.onstatechange = (e) => {
+ 				midiOutputMap = e.target.outputs;
+ 			};
+-		});
++		})
++		.catch((error) => console.warn("MIDI unavailable:", error));
+ }

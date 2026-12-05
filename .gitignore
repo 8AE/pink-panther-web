@@ -1,0 +1,33 @@
+# Local game files, installers, and extraction output
+game-data/
+game-download/
+.wine-installer/
+[Pp][Pp][Tt][Pp].*
+[Ii][Nn][Ss][Tt][Aa][Ll][Ll]-[Pp][Pp]1.*
+*.[Oo][Rr][Bb]
+
+# Local upstream checkout, build output, and workspace files
+scummvm-src/
+.build/
+.aws/
+.codex/
+.agents/
+/page.html
+
+# Browser profiles and caches
+browser-profile*/
+chrome-profile*/
+chromium-profile*/
+firefox-profile*/
+.cache/
+cache/
+Cache/
+Code Cache/
+GPUCache/
+__pycache__/
+*.pyc
+.DS_Store
+
+# Working briefs and logs
+briefs/
+*.log
