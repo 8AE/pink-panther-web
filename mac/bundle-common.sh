@@ -1,5 +1,7 @@
 # shellcheck shell=bash
 # Shared by the macOS packaging and universal merge scripts.
+# macos_deployment_target is defined by native/build-common.sh.
+# shellcheck disable=SC2154
 
 mach_o_files() {
     local path
@@ -19,18 +21,6 @@ mach_o_rpaths() {
             print
         }
     '
-}
-
-remove_brew_rpaths() {
-    local binary=$1 rpath rpaths
-    rpaths=$(mach_o_rpaths "$binary")
-    while IFS= read -r rpath; do
-        case $rpath in
-            /opt/homebrew|/opt/homebrew/*|/usr/local|/usr/local/*)
-                install_name_tool -delete_rpath "$rpath" "$binary"
-                ;;
-        esac
-    done <<<"$rpaths"
 }
 
 expand_dyld_path() {
@@ -68,9 +58,7 @@ inspect_mach_o_links() {
 
     while IFS= read -r dependency; do
         case $dependency in
-            /opt/homebrew|/opt/homebrew/*|/usr/local|/usr/local/*)
-                build_error "$binary ($arch) links to an unpackaged library: $dependency"
-                ;;
+            /usr/lib/*|/System/Library/*) continue ;;
             @rpath/*)
                 candidate=
                 while IFS= read -r directory; do
@@ -82,7 +70,7 @@ inspect_mach_o_links() {
             @executable_path/*|@loader_path/*)
                 candidate=$(expand_dyld_path "$dependency" "${binary%/*}" "$executable_dir")
                 ;;
-            *) continue ;;
+            *) build_error "$binary ($arch) links to an unpackaged library: $dependency" ;;
         esac
         if [[ ! -f "$candidate" ]] ||
            ! resolved=$(realpath "$candidate") ||
@@ -93,11 +81,33 @@ inspect_mach_o_links() {
     done < <(sed -nE 's/^[[:space:]]+(.+) \(compatibility version .+$/\1/p' <<<"$links")
 }
 
+check_mach_o_minimum() {
+    local binary=$1 arch=$2 version
+    version=$(otool -arch "$arch" -l "$binary" | awk '
+        $1 == "cmd" { cmd = $2 }
+        cmd == "LC_BUILD_VERSION" && $1 == "minos" { print $2 }
+        cmd == "LC_VERSION_MIN_MACOSX" && $1 == "version" { print $2 }
+    ')
+    printf 'Minimum macOS for %s (%s): %s\n' "$binary" "$arch" "${version:-(missing)}"
+    awk -v actual="$version" -v limit="$macos_deployment_target" '
+        BEGIN {
+            if (actual !~ /^[0-9]+\.[0-9]+(\.[0-9]+)?$/) exit 1
+            split(actual, a, ".")
+            split(limit, b, ".")
+            for (i = 1; i <= 3; i++) {
+                if (a[i] + 0 != b[i] + 0) exit (a[i] + 0 > b[i] + 0)
+            }
+        }
+    ' || build_error "$binary ($arch) exceeds macOS $macos_deployment_target or has no valid minimum."
+}
+
 inspect_bundle() {
     local app path kind executable arch archs
     local -a architectures
     app=$(realpath "$1")
     shift
+    [[ "$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$app/Contents/Info.plist")" == "$macos_deployment_target" ]] ||
+        build_error "Expected macOS $macos_deployment_target in $app/Contents/Info.plist."
     while IFS= read -r -d '' path; do
         kind=$(file -b "$path")
         printf '%s: %s\n' "$path" "$kind"
@@ -110,17 +120,20 @@ inspect_bundle() {
         fi
         read -r -a architectures <<<"$archs"
         for arch in "${architectures[@]}"; do
+            check_mach_o_minimum "$path" "$arch"
             inspect_mach_o_links "$app" "$path" "$executable" "$arch"
         done
-        xcrun vtool -show-build "$path"
     done < <(mach_o_files "$app")
 }
 
 sign_bundle() {
     local app=$1 path
-    while IFS= read -r -d '' path; do
-        codesign --force --sign - "$path"
-    done < <(mach_o_files "$app")
-    codesign --force --deep --sign - "$app"
+    for path in "$app"/Contents/Frameworks/*.dylib; do
+        [[ -f "$path" && ! -L "$path" ]] || continue
+        codesign --force --sign - --timestamp=none "$path"
+    done
+    codesign --force --sign - --timestamp=none "$app/Contents/MacOS/scummvm"
+    codesign --force --sign - --timestamp=none "$app/Contents/MacOS/pp-extract"
+    codesign --force --sign - --timestamp=none "$app"
     codesign --verify --deep --strict --verbose=2 "$app"
 }

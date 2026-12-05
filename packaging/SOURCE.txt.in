@@ -1,0 +1,31 @@
+Pink Panther - Passport to Peril native player
+Corresponding source and written offer
+
+ScummVM (GPL-3.0-or-later)
+  Upstream: https://github.com/scummvm/scummvm
+  Revision: @SCUMMVM_REVISION@
+  Source archive: https://github.com/scummvm/scummvm/archive/@SCUMMVM_REVISION@.tar.gz
+
+Native launcher, build scripts and pp-extract
+  Repository: https://github.com/8AE/pink-panther-web
+  Build commit: @BUILD_COMMIT@
+  Build source: @BUILD_SOURCE@
+  Build and packaging scripts: mac/, linux/, native/ and packaging/
+  Launcher: launcher/pink-panther.sh
+  Extractor: native/pp-extract/ (derived from cicdec, BSD 3-Clause)
+  Extractor license: native/pp-extract/LICENSE.cicdec
+
+The native builds use the pinned ScummVM source without patches. The repository's
+scummvm-web.patch applies only to the WebAssembly build. The exact native
+ScummVM configure invocation follows below. See NOTICE.txt for platform-specific
+components, their license texts and any additional build settings.
+
+You may download the complete corresponding source, including the scripts that
+control compilation and installation, from the locations above and in NOTICE.txt.
+We offer a copy of that source at no charge for at least three years after
+distribution of the binaries and for as long as we offer spare parts or customer
+support for this build. To request it, open an issue at
+https://github.com/8AE/pink-panther-web/issues and identify the build commit and
+platform from this notice.
+
+ScummVM configure invocation (from the ScummVM build directory)

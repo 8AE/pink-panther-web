@@ -1,0 +1,15 @@
+Pink Panther - Passport to Peril AppImage
+
+See SOURCE.txt for the corresponding source and written offer. The licenses/
+directory contains ScummVM and pp-extract license texts, the copyright notices
+from the bundled distribution packages (including SDL2), and their referenced
+common licenses.
+
+The bundled shared libraries come from @DISTRIBUTION@ packages. See
+SHARED-LIBRARIES.txt for the actual filenames, binary and source package
+versions, and source retrieval commands. Enable source repositories (deb-src)
+for the build distribution before using those commands. The source links also
+identify the packages if a version has moved out of the active repositories.
+
+The AppImage loader comes from https://github.com/AppImage/type2-runtime.
+Run the AppImage with --appimage-version to see the exact runtime source revision.

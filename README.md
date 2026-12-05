@@ -6,11 +6,13 @@ Use your own copy of the game. The game is © Wanderlust Interactive (Pink Panth
 
 ## Native apps (macOS and Linux)
 
-Open the repository's **Actions** tab, select the latest **native** run for the `mac-app` branch that has your build under **Artifacts**, and download it. Sign in to GitHub to download Actions artifacts. Unzip the downloaded artifact first.
+Download the macOS universal ZIP or the Linux AppImage from [Releases](https://github.com/8AE/pink-panther-web/releases) once a release is published. Each release also includes `SHA256SUMS` for checking the downloads.
+
+Until then, open **Actions → native → latest successful run on `main` → Artifacts**. Actions downloads require a GitHub login and expire after 90 days. The Actions web UI wraps each artifact in an outer ZIP. Extract it to get the macOS ZIP or the Linux AppImage.
 
 ### macOS
 
-Download `PinkPanther-PassportToPeril-macOS-universal` for Apple Silicon or Intel. If only an Apple Silicon build is available, use `PinkPanther-PassportToPeril-macOS-arm64` on Apple Silicon. Open the ZIP inside the artifact and move **Pink Panther - Passport to Peril.app** to **Applications**.
+Open `PinkPanther-PassportToPeril-macOS-universal.zip` and move **Pink Panther - Passport to Peril.app** to **Applications**. The universal app runs on Apple Silicon and Intel. Actions also provides individual architecture builds.
 
 The app is ad-hoc signed and non-notarized. If Gatekeeper blocks the first launch, try **right-click → Open** on versions that offer it, or attempt to open the app and then go to **System Settings → Privacy & Security → Open Anyway**. You can also clear the quarantine attribute from this copy in Terminal. [Apple's Gatekeeper instructions](https://support.apple.com/en-us/102445)
 
@@ -18,24 +20,26 @@ The app is ad-hoc signed and non-notarized. If Gatekeeper blocks the first launc
 xattr -dr com.apple.quarantine "/Applications/Pink Panther - Passport to Peril.app"
 ```
 
-CI targets macOS 15 (Sequoia) on both architectures. The bundled Homebrew libraries are built for the runner's OS and can set a newer effective minimum. The build log prints each binary's deployment version.
+The app requires macOS 11 (Big Sur) or later on both architectures. SDL3 is built from pinned upstream source for both slices. The app no longer bundles Homebrew bottles.
 
 ### Linux
 
-Download `PinkPanther-PassportToPeril-linux-x86_64`. In the directory containing the extracted AppImage, make it executable and run it.
+Download `PinkPanther-PassportToPeril-x86_64.AppImage`, then make it executable and run it.
 
 ```sh
 chmod +x PinkPanther-PassportToPeril-x86_64.AppImage
 ./PinkPanther-PassportToPeril-x86_64.AppImage
 ```
 
-On a desktop, install `zenity`, `kdialog` or `yad` for a file picker. With none installed, the app prompts in an attached terminal. You can also pass the EXE path as an argument. If FUSE is missing, put `--appimage-extract-and-run` immediately after the AppImage name.
+`zenity`, `kdialog` and `yad` are optional. Install one for a graphical file picker. Without a picker, you can pass the EXE path as an argument or enter it in an attached terminal. The launcher reports errors via `xmessage`, `notify-send` or the terminal, depending on what is available, and writes `launcher.log` in the app data directory. If FUSE is missing, put `--appimage-extract-and-run` immediately after the AppImage name.
 
 ```sh
 ./PinkPanther-PassportToPeril-x86_64.AppImage --appimage-extract-and-run "/path/to/PPTP.EXE"
 ```
 
-The CI AppImage targets x86_64 Linux with glibc 2.35 or newer, the Ubuntu 22.04 baseline. An AppImage built locally uses the build machine's library baseline.
+The CI AppImage targets x86_64 Linux with glibc 2.34 or newer. CI scans the Ubuntu 22.04 build for required glibc symbol versions and enforces that baseline. Local builds use the build machine's libraries and report their own glibc requirement.
+
+The AppImage uses host copies of the C++ and GCC runtimes (`libstdc++.so.6`, `libgcc_s.so.1`), FreeType, zlib and libgpg-error. It also uses host ALSA and display libraries, including X11/XCB, Wayland client, DRM and GBM. The graphics backend may load host OpenGL or EGL drivers. SDL2 and the PulseAudio client library are bundled. Audio uses the host's ALSA devices or a PulseAudio-compatible server.
 
 ### First launch, saves and reset
 
@@ -59,8 +63,10 @@ Run the AppImage with `--choose`, or on macOS use `open -a "Pink Panther - Passp
 
 The scripts fetch [ScummVM](https://github.com/scummvm/scummvm) at `cf93dbbc8c6588ff19d53d9a735bf2fcd8130393` into `.build/`, configure the `pink` engine, and build the extractor from `native/pp-extract/`. Set `JOBS` to limit parallel compilation. The same scripts run locally and in Actions.
 
-- **Linux** needs Git, curl, a C and C++ toolchain, GNU Make, `pkg-config`, and the SDL2, FreeType, libpng, zlib and bzip2 development packages. Run `./linux/build-appimage.sh` to create the AppImage in `.build/appimage/`. The script downloads the pinned linuxdeploy release and runs it without FUSE.
-- **macOS** needs the Xcode Command Line Tools and Homebrew. Run `brew install sdl3 pkgconf dylibbundler` and then `./mac/build-app.sh`. The app links directly to its bundled SDL3 library. The app and ZIP are in `.build/macos/<architecture>/`. On a Mac, use `mac/merge-universal.sh <arm64.app> <x86_64.app> <universal.app>` to merge and sign two architecture builds.
+- **Linux** builds on Ubuntu or Debian and needs Git, curl, a C and C++ toolchain, GNU Make, binutils, `pkg-config`, and the SDL2, FreeType, libpng, zlib and bzip2 development packages. Run `./linux/build-appimage.sh` to create the AppImage in `.build/appimage/`. The script downloads the pinned linuxdeploy release and runs it without FUSE.
+- **macOS** needs the Xcode Command Line Tools and Homebrew. Run `brew install cmake pkgconf` and then `./mac/build-app.sh`. The script checks the upstream SDL3 tarball against `native/sdl3-version.env` before building it. The app and ZIP are in `.build/macos/<architecture>/`. On a Mac, use `mac/merge-universal.sh <arm64.app> <x86_64.app> <universal.app>` to merge and sign two architecture builds.
+
+The macOS app includes `SOURCE.txt`, `NOTICE.txt` and the license texts in `Contents/Resources`. The AppImage includes them at its root and in `usr/share/doc/pink-panther/`, along with the list of bundled distribution packages and their source versions.
 
 ## Web player
 

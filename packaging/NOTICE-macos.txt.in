@@ -1,0 +1,20 @@
+Pink Panther - Passport to Peril macOS app
+
+See SOURCE.txt for the corresponding source and written offer. The licenses/
+directory contains the ScummVM and pp-extract license texts and copyright
+notices.
+
+The bundled Simple DirectMedia Layer (SDL) library is SDL @SDL3_VERSION@,
+licensed under the zlib license. See licenses/SDL3-LICENSE.txt for the full text.
+  Upstream: https://github.com/libsdl-org/SDL
+  Source: https://github.com/libsdl-org/SDL/releases/download/release-@SDL3_VERSION@/SDL3-@SDL3_VERSION@.tar.gz
+  Source SHA-256: @SDL3_SHA256@
+
+SDL is built as a shared dylib with CMake for the architecture of each slice
+(arm64 or x86_64), with CMAKE_OSX_DEPLOYMENT_TARGET=@MACOS_TARGET@,
+SDL_SHARED=ON, SDL_STATIC=OFF, SDL_TESTS=OFF, SDL_TEST_LIBRARY=OFF,
+SDL_HIDAPI_LIBUSB=OFF and SDL_FRAMEWORK=OFF.
+The linker reserves header space for the bundled dylib install name
+(CMAKE_SHARED_LINKER_FLAGS=-Wl,-headerpad_max_install_names).
+The ScummVM bundle target uses the configured link libraries and skips upstream
+signing. The app is signed after its bundled dylib and helper executables.

@@ -17,7 +17,22 @@ for app in "$arm_app" "$intel_app"; do
     [[ -x "$app/Contents/MacOS/scummvm" && -x "$app/Contents/MacOS/pp-extract" ]] ||
         build_error "Missing the player or extractor in $app."
     codesign --verify --deep --strict "$app"
+    check_distribution_notices "$app/Contents/Resources"
 done
+cmp -s "$arm_app/Contents/Resources/SOURCE.txt" "$intel_app/Contents/Resources/SOURCE.txt" ||
+    build_error 'The two bundles must have the same source revision and configure flags.'
+cmp -s "$arm_app/Contents/Resources/NOTICE.txt" "$intel_app/Contents/Resources/NOTICE.txt" ||
+    build_error 'The two bundles must have the same dependency notice.'
+
+sdl_version() {
+    otool -arch "$2" -L "$1/Contents/Frameworks/libSDL3.0.dylib" |
+        sed -n '2s/.*(compatibility version \([^)]*\)).*/\1/p'
+}
+
+arm_sdl=$(sdl_version "$arm_app" arm64)
+intel_sdl=$(sdl_version "$intel_app" x86_64)
+[[ -n "$arm_sdl" && "$arm_sdl" == "$intel_sdl" ]] ||
+    build_error "The two bundles have different SDL3 dylib versions: $arm_sdl and $intel_sdl."
 
 bundle_files() (
     cd -- "$1" || exit
@@ -71,6 +86,7 @@ while IFS= read -r relative; do
 done <<<"$arm_files"
 
 check_no_game_data "$merged_app"
+check_distribution_notices "$merged_app/Contents/Resources"
 inspect_bundle "$merged_app" arm64 x86_64
 sign_bundle "$merged_app"
 mv -- "$merged_app" "$output_app"

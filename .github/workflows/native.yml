@@ -1,56 +1,58 @@
 name: native
 
 on:
-  workflow_dispatch:
   push:
-    branches: [mac-app]
-    paths:
-      - .github/workflows/native.yml
-      - launcher/**
-      - mac/**
-      - linux/**
-      - native/**
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: native-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+defaults:
+  run:
+    shell: bash
 
 jobs:
   linux-appimage:
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
       - name: Install build dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential libsdl2-dev libfreetype-dev libpng-dev \
-            zlib1g-dev libbz2-dev pkg-config curl ccache
-      - uses: actions/cache@v4
+            zlib1g-dev libbz2-dev pkg-config curl ccache binutils
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.cache/ccache
           key: native-ccache-ubuntu-22.04-x86_64-${{ hashFiles('native/build-common.sh', 'linux/build-appimage.sh', 'native/pp-extract/**') }}
           restore-keys: native-ccache-ubuntu-22.04-x86_64-
-      - name: Build AppImage
+      - name: Run synthetic installer tests
+        run: ./tests/run-tests.sh
+      - name: Build and smoke-test the AppImage
+        env:
+          APPIMAGE_MAX_GLIBC: '2.34'
         run: |
           export CCACHE_DIR="$HOME/.cache/ccache"
           export PATH="/usr/lib/ccache:$PATH"
           ./linux/build-appimage.sh
-      - name: Smoke-test the AppImage
-        shell: bash
-        env:
-          SDL_VIDEODRIVER: dummy
-          SDL_AUDIODRIVER: dummy
-        run: |
-          .build/appimage/PinkPanther-PassportToPeril-x86_64.AppImage --appimage-extract-and-run --help
-          .build/appimage/AppDir/usr/bin/scummvm --list-engines | grep -E '^pink[[:space:]]'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: PinkPanther-PassportToPeril-linux-x86_64
           path: .build/appimage/PinkPanther-PassportToPeril-x86_64.AppImage
           if-no-files-found: error
           include-hidden-files: true
           compression-level: 0
+          retention-days: 90
 
   mac-build:
     strategy:
@@ -63,61 +65,78 @@ jobs:
             runner: macos-15-intel
     runs-on: ${{ matrix.runner }}
     env:
-      MACOSX_DEPLOYMENT_TARGET: '15.0'
       HOMEBREW_NO_AUTO_UPDATE: '1'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: actions/cache@v4
+      - name: Read SDL3 build settings
+        id: sdl
+        run: |
+          source native/sdl3-version.env
+          source native/build-common.sh
+          printf 'version=%s\ntarget=%s\n' "$SDL3_VERSION" "$macos_deployment_target" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: .build/macos/${{ matrix.arch }}/sdl-${{ steps.sdl.outputs.version }}-${{ steps.sdl.outputs.target }}
+          key: native-sdl3-${{ steps.sdl.outputs.version }}-${{ matrix.arch }}-${{ steps.sdl.outputs.target }}-${{ hashFiles('native/sdl3-version.env', 'mac/build-app.sh') }}
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             ~/Library/Caches/Homebrew/downloads
             ~/Library/Caches/ccache
-          key: native-mac-${{ matrix.runner }}-${{ matrix.arch }}-${{ hashFiles('native/build-common.sh', 'mac/build-app.sh', 'native/pp-extract/**') }}
+          key: native-mac-${{ matrix.runner }}-${{ matrix.arch }}-${{ hashFiles('native/build-common.sh', 'native/sdl3-version.env', 'mac/build-app.sh', 'native/pp-extract/**') }}
           restore-keys: native-mac-${{ matrix.runner }}-${{ matrix.arch }}-
       - name: Install build dependencies
-        run: brew install sdl3 pkgconf dylibbundler ccache
+        run: brew install cmake pkgconf ccache
+      - name: Run synthetic installer tests
+        if: matrix.arch == 'arm64'
+        run: ./tests/run-tests.sh
       - name: Build app
+        env:
+          BUILD_ARCH: ${{ matrix.arch }}
         run: |
-          test "$(uname -m)" = "${{ matrix.arch }}"
+          test "$(uname -m)" = "$BUILD_ARCH"
           export CCACHE_DIR="$HOME/Library/Caches/ccache"
           ccache_prefix="$(brew --prefix ccache)"
           export PATH="$ccache_prefix/libexec:$PATH"
           ./mac/build-app.sh
       - name: Smoke-test the bundled player
-        shell: bash
         env:
+          BUILD_ARCH: ${{ matrix.arch }}
           SDL_VIDEODRIVER: dummy
           SDL_AUDIODRIVER: dummy
         run: |
-          app=".build/macos/${{ matrix.arch }}/Pink Panther - Passport to Peril.app"
+          source native/build-common.sh
+          app=".build/macos/$BUILD_ARCH/Pink Panther - Passport to Peril.app"
           "$app/Contents/MacOS/pink-panther" --help
-          "$app/Contents/MacOS/scummvm" --list-engines | grep -E '^pink[[:space:]]'
-      - uses: actions/upload-artifact@v4
+          "$app/Contents/MacOS/scummvm" --version
+          check_pink_engine "$app/Contents/MacOS/scummvm"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: PinkPanther-PassportToPeril-macOS-${{ matrix.arch }}
           path: .build/macos/${{ matrix.arch }}/PinkPanther-PassportToPeril-macOS-${{ matrix.arch }}.zip
           if-no-files-found: error
           include-hidden-files: true
           compression-level: 0
+          retention-days: 90
 
   mac-universal:
     needs: mac-build
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: PinkPanther-PassportToPeril-macOS-arm64
           path: .build/universal/arm64
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: PinkPanther-PassportToPeril-macOS-x86_64
           path: .build/universal/x86_64
-      - name: Merge, sign and archive the universal app
+      - name: Merge and sign the universal app
         run: |
           app='Pink Panther - Passport to Peril.app'
           work="$PWD/.build/universal"
@@ -125,14 +144,66 @@ jobs:
             ditto -x -k "$work/$arch/PinkPanther-PassportToPeril-macOS-$arch.zip" "$work/$arch"
           done
           ./mac/merge-universal.sh "$work/arm64/$app" "$work/x86_64/$app" "$work/$app"
+      - name: Smoke-test both slices of the universal app
+        env:
+          SDL_VIDEODRIVER: dummy
+          SDL_AUDIODRIVER: dummy
+        run: |
+          source native/build-common.sh
+          test "$(uname -m)" = arm64
+          if ! arch -x86_64 /usr/bin/true; then
+            sudo softwareupdate --install-rosetta --agree-to-license
+          fi
+          player=".build/universal/Pink Panther - Passport to Peril.app/Contents/MacOS/scummvm"
+          for slice in arm64 x86_64; do
+            arch "-$slice" "$player" --version
+            check_pink_engine arch "-$slice" "$player"
+          done
+      - name: Archive and verify the universal app
+        run: |
+          source native/build-common.sh
+          app='Pink Panther - Passport to Peril.app'
+          work="$PWD/.build/universal"
           archive="$work/PinkPanther-PassportToPeril-macOS-universal.zip"
           ditto -c -k --keepParent "$work/$app" "$archive"
           ditto -x -k "$archive" "$work/verify"
           codesign --verify --deep --strict "$work/verify/$app"
-      - uses: actions/upload-artifact@v4
+          check_distribution_notices "$work/verify/$app/Contents/Resources"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: PinkPanther-PassportToPeril-macOS-universal
           path: .build/universal/PinkPanther-PassportToPeril-macOS-universal.zip
           if-no-files-found: error
           include-hidden-files: true
           compression-level: 0
+          retention-days: 90
+
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [linux-appimage, mac-universal]
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: PinkPanther-PassportToPeril-linux-x86_64
+          path: release-assets
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: PinkPanther-PassportToPeril-macOS-universal
+          path: release-assets
+      - name: Publish tagged native builds
+        working-directory: release-assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          assets=(PinkPanther-PassportToPeril-macOS-universal.zip PinkPanther-PassportToPeril-x86_64.AppImage)
+          sha256sum "${assets[@]}" > SHA256SUMS
+          assets+=(SHA256SUMS)
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "${assets[@]}" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "${assets[@]}" --verify-tag --generate-notes
+          fi
