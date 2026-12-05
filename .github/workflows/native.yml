@@ -37,9 +37,13 @@ jobs:
           export PATH="/usr/lib/ccache:$PATH"
           ./linux/build-appimage.sh
       - name: Smoke-test the AppImage
+        shell: bash
+        env:
+          SDL_VIDEODRIVER: dummy
+          SDL_AUDIODRIVER: dummy
         run: |
           .build/appimage/PinkPanther-PassportToPeril-x86_64.AppImage --appimage-extract-and-run --help
-          .build/appimage/AppDir/usr/bin/scummvm --list-engines
+          .build/appimage/AppDir/usr/bin/scummvm --list-engines | grep -E '^pink[[:space:]]'
       - uses: actions/upload-artifact@v4
         with:
           name: PinkPanther-PassportToPeril-linux-x86_64
@@ -82,10 +86,14 @@ jobs:
           export PATH="$ccache_prefix/libexec:$PATH"
           ./mac/build-app.sh
       - name: Smoke-test the bundled player
+        shell: bash
+        env:
+          SDL_VIDEODRIVER: dummy
+          SDL_AUDIODRIVER: dummy
         run: |
           app=".build/macos/${{ matrix.arch }}/Pink Panther - Passport to Peril.app"
           "$app/Contents/MacOS/pink-panther" --help
-          "$app/Contents/MacOS/scummvm" --list-engines
+          "$app/Contents/MacOS/scummvm" --list-engines | grep -E '^pink[[:space:]]'
       - uses: actions/upload-artifact@v4
         with:
           name: PinkPanther-PassportToPeril-macOS-${{ matrix.arch }}

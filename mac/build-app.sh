@@ -49,7 +49,7 @@ prepare_scummvm "$source_dir"
     make bundle 'OSX_STATIC_LIBS=$(LIBS)' OSX_ZLIB=
 )
 make -C "$extractor_dir"
-lipo -verify_arch "$arch" "$extractor_dir/pp-extract"
+lipo "$extractor_dir/pp-extract" -verify_arch "$arch"
 
 rm -rf -- "$app"
 "$repo_root/mac/package-app.sh" "$scummvm_build/ScummVM.app" \

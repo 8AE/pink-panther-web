@@ -35,7 +35,7 @@ inspect_bundle() {
     while IFS= read -r -d '' path; do
         file "$path"
         lipo -info "$path"
-        lipo -verify_arch "$@" "$path"
+        lipo "$path" -verify_arch "$@"
         links=$(otool -L "$path")
         printf '%s\n' "$links"
         if grep -E '^[[:space:]]+(/opt/homebrew|/usr/local)(/|[[:space:]])' <<<"$links"; then

@@ -28,7 +28,7 @@ ditto "$arm_app" "$merged_app"
 while IFS= read -r -d '' binary; do
     relative=${binary#"$intel_app"/}
     [[ -f "$arm_app/$relative" ]] || build_error "Missing arm64 counterpart to $relative."
-    lipo -verify_arch arm64 "$arm_app/$relative"
+    lipo "$arm_app/$relative" -verify_arch arm64
 done < <(mach_o_files "$intel_app")
 
 while IFS= read -r -d '' binary; do
