@@ -2,7 +2,7 @@
 
 Play *The Pink Panther: Passport to Peril* (1996, Windows) in a browser using a prebuilt ScummVM Emscripten/WebAssembly player. The player uses the `pink` engine and game ID `peril`.
 
-The player code and build scripts are public. The game is copyrighted (© Wanderlust Interactive; Pink Panther © United Artists). Game files are not included and must never be committed. Do not expose the local server publicly.
+The player code and build scripts are public. The game is copyrighted (© Wanderlust Interactive; Pink Panther © United Artists). Game files are not included and must never be committed. Do not publish, deploy, or redistribute the game data. Do not expose the local server publicly.
 
 ## Add your game files
 
@@ -10,8 +10,20 @@ Use your own copy of the game. If you already have an installation, copy `PPTP.E
 
 If you have the game's installer, keep `Install-PP1.D01` beside `Install-PP1.exe` and follow the steps for your platform.
 
-- **Windows** — Run `Install-PP1.exe` and copy the three files from the `peril` folder inside the folder you installed to.
-- **Linux and macOS** — Run `wine Install-PP1.exe` from the installer directory using a Wine build that supports 32-bit Windows programs. The game's custom Windows installer uses its own format, so `innoextract` cannot open it. Find the install location under your Wine prefix’s `drive_c/` (by default `~/.wine/drive_c/`) and copy the three files from its `peril` folder.
+- **Windows** — Run `Install-PP1.exe`. After installation, look for the `peril` folder inside the folder you installed to.
+- **Linux and macOS** — On Debian or Ubuntu, install Wine with 32-bit support using these commands. On macOS, use a Wine build that can run 32-bit Windows programs.
+
+  ```sh
+  sudo dpkg --add-architecture i386
+  sudo apt update
+  sudo apt install wine wine32
+  ```
+
+  Run `wine Install-PP1.exe` from the directory that also contains `Install-PP1.D01`. The installer is a custom Windows program that does not use Inno Setup, so `innoextract` cannot open it. After installation, search your Wine prefix's `drive_c/` (by default `~/.wine/drive_c/`) for the `peril` folder that contains `PPTP.EXE`.
+
+The installer has no working silent `/S` switch. Click through **Next**, **Yes**, and **Start**. Uncheck **Launch** if you only need the data.
+
+Copy only `PPTP.EXE`, `PPTP.BRO`, and `PPTP.ORB` from the installed `peril` folder into `game-data/peril/`. Leave the bundled `scummvm.exe` where it is and keep it out of `game-data/`. The web player already includes ScummVM.
 
 Use these exact filenames in your clone, especially on case-sensitive filesystems.
 
@@ -37,7 +49,7 @@ At startup, `serve.py` creates relative symlinks under `site/data/games/peril/` 
 
 Open <http://localhost:8642/> and click **Play**. Use the mouse to play, **F5** or **Ctrl+F5** to open ScummVM's save/load menu, and the player's **Fullscreen** button to go fullscreen. The prebuilt `site/` works without a rebuild.
 
-The default bind is `0.0.0.0:8642`. To restrict access to your own machine, run `python3 serve.py --host 127.0.0.1 --port 8642` on Linux or macOS, or `py -3 serve.py --host 127.0.0.1 --port 8642` on Windows.
+The server binds to `127.0.0.1:8642` by default (<http://localhost:8642/>). To listen on all interfaces, run `python3 serve.py --host 0.0.0.0` on Linux or macOS, or `py -3 serve.py --host 0.0.0.0` on Windows. Do not expose the local server publicly.
 
 Saves in `/home/web_user/saves` persist in the browser's IndexedDB. Use the same browser profile and origin each time. Switching between `localhost` and `127.0.0.1` changes the origin. Private browsing or clearing site data can erase saves.
 
