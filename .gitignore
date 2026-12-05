@@ -9,6 +9,7 @@ game-download/
 
 # Local verification screenshots of the copyrighted game must not be committed.
 screenshots-verify/
+screenshots-native/
 
 # Local upstream checkout, build output, and workspace files
 scummvm-src/
