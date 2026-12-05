@@ -40,9 +40,64 @@ window.addEventListener("error", (event) => {
   }
 }, true);
 
-fullscreen.hidden = !document.fullscreenEnabled;
-fullscreen.addEventListener("click", () => {
+function fullscreenElement() {
+  return document.fullscreenElement || document.webkitFullscreenElement;
+}
+
+function clearFullscreenStyles() {
+  canvas.style.removeProperty("width");
+  canvas.style.removeProperty("height");
+  canvas.style.removeProperty("background");
+  document.body.style.removeProperty("background");
+}
+
+function queueFullscreenCleanup() {
+  // Let Emscripten finish applying or restoring its inline styles.
+  requestAnimationFrame(() => {
+    if (!fullscreenElement()) clearFullscreenStyles();
+  });
+}
+
+function onFullscreenRequestError(error) {
+  queueFullscreenCleanup();
+  console.warn("Could not toggle fullscreen.", error);
+}
+
+function requestFullscreenThroughSDL() {
+  const requestFullscreen = canvas.requestFullscreen;
+  if (!requestFullscreen) return Module.requestFullscreen();
+
+  // SDL resizes the drawing surface, but Emscripten drops the browser's promise.
+  const originalMethod = Object.getOwnPropertyDescriptor(canvas, "requestFullscreen");
+  canvas.requestFullscreen = function (...args) {
+    const request = requestFullscreen.apply(this, args);
+    request?.catch(onFullscreenRequestError);
+    return request;
+  };
+  try {
+    return Module.requestFullscreen();
+  } finally {
+    if (originalMethod) Object.defineProperty(canvas, "requestFullscreen", originalMethod);
+    else delete canvas.requestFullscreen;
+  }
+}
+
+document.addEventListener("fullscreenchange", queueFullscreenCleanup);
+document.addEventListener("webkitfullscreenchange", queueFullscreenCleanup);
+document.addEventListener("fullscreenerror", queueFullscreenCleanup);
+document.addEventListener("webkitfullscreenerror", queueFullscreenCleanup);
+
+fullscreen.hidden = !(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+fullscreen.addEventListener("click", async () => {
   canvas.focus({ preventScroll: true });
-  // Let SDL resize its drawing surface along with the browser canvas.
-  Module.requestFullscreen();
+  try {
+    if (fullscreenElement()) {
+      const exitFullscreen = document.exitFullscreen || document.webkitExitFullscreen;
+      await exitFullscreen.call(document);
+    } else {
+      await requestFullscreenThroughSDL();
+    }
+  } catch (error) {
+    onFullscreenRequestError(error);
+  }
 });
